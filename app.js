@@ -561,6 +561,7 @@
     fillActividadSelect($("#registroActividad"), "");
     renderServicios();
     renderFechas();
+    limpiarCampoFecha($("#fechaPicker"));
     updateRegistroTotal();
   }
 
@@ -593,7 +594,6 @@
     }
     selectedServicios.push(v);
     montosPorServicio[v] = montosPorServicio[v] || "";
-    sel.selectedIndex = 0;
     renderServicios();
     updateRegistroTotal();
   }
@@ -641,6 +641,88 @@
     toast("Servicio eliminado de la lista");
   }
 
+  function renombrarEnLista(list, actual, nuevo) {
+    const seen = new Set();
+    const out = [];
+    (list || []).forEach((s) => {
+      const n = s === actual ? nuevo : s;
+      if (seen.has(n)) return;
+      seen.add(n);
+      out.push(n);
+    });
+    return out;
+  }
+
+  function renombrarEnMapa(map, actual, nuevo) {
+    const next = { ...(map || {}) };
+    if (!Object.prototype.hasOwnProperty.call(next, actual)) return next;
+    if (!Object.prototype.hasOwnProperty.call(next, nuevo)) next[nuevo] = next[actual];
+    delete next[actual];
+    return next;
+  }
+
+  function editarServicioDeLista(select) {
+    const actual = String(select?.value || "").trim();
+    if (!actual) return toast("Elige un servicio de la lista");
+    const t = prompt("Editar servicio:", actual);
+    if (t == null) return;
+    const nuevo = t.trim();
+    if (!nuevo || nuevo === actual) return;
+    const repetida = serviciosAll().find(
+      (s) => s.toLowerCase() === nuevo.toLowerCase() && s.toLowerCase() !== actual.toLowerCase()
+    );
+    if (repetida) return toast("Ese servicio ya está en la lista");
+
+    state.serviciosOcultos = (state.serviciosOcultos || []).filter(
+      (s) => String(s).toLowerCase() !== nuevo.toLowerCase()
+    );
+    if (SERVICIOS_BASE.includes(actual)) {
+      state.serviciosOcultos = [...new Set([...(state.serviciosOcultos || []), actual])];
+    }
+    const teniaExtra = (state.serviciosExtra || []).some(
+      (s) => String(s).toLowerCase() === actual.toLowerCase()
+    );
+    if (teniaExtra) {
+      state.serviciosExtra = state.serviciosExtra.map((s) =>
+        String(s).toLowerCase() === actual.toLowerCase() ? nuevo : s
+      );
+    } else {
+      state.serviciosExtra = [...new Set([...(state.serviciosExtra || []), nuevo])];
+    }
+
+    state.registros = state.registros.map((r) => ({
+      ...r,
+      servicios: renombrarEnLista(r.servicios, actual, nuevo),
+      montosPorServicio: renombrarEnMapa(r.montosPorServicio, actual, nuevo),
+    }));
+    selectedServicios = renombrarEnLista(selectedServicios, actual, nuevo);
+    montosPorServicio = renombrarEnMapa(montosPorServicio, actual, nuevo);
+    editSelectedServicios = renombrarEnLista(editSelectedServicios, actual, nuevo);
+    editMontosPorServicio = renombrarEnMapa(editMontosPorServicio, actual, nuevo);
+
+    preparedPdfShare = null;
+    save();
+    fillSelect($("#registroServicio"), serviciosAll(), "Elegir servicio");
+    fillSelect($("#editServicioSelect"), serviciosAll(), "Elegir servicio");
+    if (select) select.value = nuevo;
+    renderServicios();
+    if ($("#editServiciosList")) renderEditServicios();
+    updateRegistroTotal();
+    refreshResumen();
+    toast("Servicio actualizado");
+  }
+
+  function syncFechaVacia(input) {
+    if (!input) return;
+    input.classList.toggle("fecha-vacia", !input.value);
+  }
+
+  function limpiarCampoFecha(input) {
+    if (!input) return;
+    input.value = "";
+    syncFechaVacia(input);
+  }
+
   function abrirSelectorFecha(input) {
     if (!input) return;
     input.focus();
@@ -658,11 +740,13 @@
     if (list.includes(f)) {
       toast("Esa fecha ya está. Elige otra.");
       input.value = "";
+      syncFechaVacia(input);
       abrirSelectorFecha(input);
       return;
     }
     list.push(f);
     input.value = "";
+    syncFechaVacia(input);
     render();
   }
 
@@ -741,8 +825,7 @@
     selectedServicios = [];
     montosPorServicio = {};
     fechasSeleccionadas = [];
-    const fecha = $("#fechaPicker");
-    if (fecha) fecha.value = "";
+    limpiarCampoFecha($("#fechaPicker"));
     const serv = $("#registroServicio");
     if (serv) serv.selectedIndex = 0;
     renderServicios();
@@ -980,7 +1063,6 @@
     }
     editSelectedServicios.push(v);
     editMontosPorServicio[v] = editMontosPorServicio[v] || "";
-    sel.selectedIndex = 0;
     renderEditServicios();
   }
 
@@ -1030,6 +1112,7 @@
     }
     renderEditServicios();
     renderEditFechas();
+    limpiarCampoFecha($("#editFechaPicker"));
     $("#editRegistroDialog").showModal();
   }
 
@@ -1106,8 +1189,7 @@
     editSelectedServicios = [];
     editMontosPorServicio = {};
     editFechasSeleccionadas = [];
-    const fecha = $("#editFechaPicker");
-    if (fecha) fecha.value = "";
+    limpiarCampoFecha($("#editFechaPicker"));
     const serv = $("#editServicioSelect");
     if (serv) serv.selectedIndex = 0;
     renderEditServicios();
@@ -2017,6 +2099,9 @@
       $("#registroServicio").value = t.trim();
       addServicioSeleccionado();
     });
+    $("#editServicioListaBtn").addEventListener("click", () =>
+      editarServicioDeLista($("#registroServicio"))
+    );
     $("#delServicioListaBtn").addEventListener("click", eliminarServicioDeLista);
     $("#serviciosChips").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-rm-serv]");
@@ -2039,7 +2124,6 @@
         updateRegistroTotal();
       });
     });
-    $("#fechaPicker").addEventListener("click", () => abrirSelectorFecha($("#fechaPicker")));
     $("#fechaPicker").addEventListener("change", () => {
       if (!$("#fechaPicker").value) return;
       agregarFechaEn($("#fechaPicker"), fechasSeleccionadas, () => {
@@ -2110,6 +2194,9 @@
     });
     $("#editAddServicioBtn").addEventListener("click", addEditServicioSeleccionado);
     $("#editServicioSelect").addEventListener("change", addEditServicioSeleccionado);
+    $("#editRenameServicioBtn").addEventListener("click", () =>
+      editarServicioDeLista($("#editServicioSelect"))
+    );
     $("#editNewServicioBtn").addEventListener("click", () => {
       const t = prompt("Nuevo servicio:");
       if (!t?.trim()) return;
@@ -2139,7 +2226,6 @@
         renderEditFechas();
       });
     });
-    $("#editFechaPicker").addEventListener("click", () => abrirSelectorFecha($("#editFechaPicker")));
     $("#editFechaPicker").addEventListener("change", () => {
       if (!$("#editFechaPicker").value) return;
       agregarFechaEn($("#editFechaPicker"), editFechasSeleccionadas, () => {

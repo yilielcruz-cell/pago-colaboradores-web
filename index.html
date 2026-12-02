@@ -11,7 +11,7 @@
   <title>Pago a Colaboradores</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icon.png" />
-  <link rel="stylesheet" href="styles.css?v=fecha1" />
+  <link rel="stylesheet" href="styles.css?v=fecha3" />
 </head>
 <body>
   <div class="app-bg" aria-hidden="true"></div>
@@ -146,12 +146,15 @@
         </label>
         <div class="row" style="margin-top:8px">
           <button type="button" class="btn ghost mini" id="addServicioBtn">+ Servicio</button>
+          <button type="button" class="btn ghost mini" id="editServicioListaBtn">Editar</button>
           <button type="button" class="btn danger mini" id="delServicioListaBtn" title="Eliminar servicio de la lista">🗑 Quitar de lista</button>
         </div>
         <div id="serviciosChips" class="serv-list"></div>
         <div id="montosBox" class="montos" hidden></div>
         <label>Fechas del mismo servicio
-          <input id="fechaPicker" type="date" />
+          <span class="fecha-box">
+            <input id="fechaPicker" class="fecha-vacia" type="date" />
+          </span>
         </label>
         <button type="button" class="btn ghost mini" id="addFechaBtn">Elegir fecha</button>
         <div id="fechasChips" class="chips"></div>
@@ -264,11 +267,14 @@
       <div class="row" style="margin-top:8px">
         <button type="button" class="btn ghost mini" id="editAddServicioBtn">+ Agregar servicio</button>
         <button type="button" class="btn ghost mini" id="editNewServicioBtn">+ Nuevo nombre</button>
+        <button type="button" class="btn ghost mini" id="editRenameServicioBtn">Editar</button>
       </div>
       <div id="editServiciosList" class="serv-list"></div>
 
       <label>Fechas del mismo servicio
-        <input id="editFechaPicker" type="date" />
+        <span class="fecha-box">
+          <input id="editFechaPicker" class="fecha-vacia" type="date" />
+        </span>
       </label>
       <button type="button" class="btn ghost mini" id="editAddFechaBtn">Elegir fecha</button>
       <div id="editFechasList" class="chips"></div>
@@ -296,6 +302,6 @@
 
   <script src="vendor/html2canvas.min.js"></script>
   <script src="vendor/jspdf.umd.min.js"></script>
-  <script src="app.js?v=fecha1"></script>
+  <script src="app.js?v=fecha3"></script>
 </body>
 </html>
