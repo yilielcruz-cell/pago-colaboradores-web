@@ -146,6 +146,13 @@
     return `c_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   }
 
+  function nextRegistroId() {
+    let id = Date.now();
+    const used = new Set(state.registros.map((r) => r.id));
+    while (used.has(id)) id += 1;
+    return id;
+  }
+
   /** Colaboradores ordenados A→Z por nombre (listas desplegables). */
   function colaboradoresOrdenados() {
     return Object.values(state.colaboradores).sort((a, b) =>
@@ -525,24 +532,37 @@
     $("#registroTotal").textContent = `Total: ${formatMonto(calcTotal())}`;
   }
 
-  function onGuardarRegistro(e) {
-    e.preventDefault();
+  function readRegistroForm() {
     const sel = $("#registroColab");
     const idx = sel.selectedIndex - 1;
     const colab = sel._map?.[idx];
-    if (!colab) return toast("Selecciona un colaborador");
+    if (!colab) {
+      toast("Selecciona un colaborador");
+      return null;
+    }
     const actividad = $("#registroActividad").value.trim();
-    if (!actividad) return toast("Describe la actividad");
-    if (!selectedServicios.length) return toast("Agrega al menos un servicio");
-    if (!fechasSeleccionadas.length) return toast("Agrega al menos una fecha");
+    if (!actividad) {
+      toast("Describe la actividad");
+      return null;
+    }
+    if (!selectedServicios.length) {
+      toast("Agrega al menos un servicio");
+      return null;
+    }
+    if (!fechasSeleccionadas.length) {
+      toast("Agrega al menos una fecha");
+      return null;
+    }
     const montos = {};
     selectedServicios.forEach((s) => {
       montos[s] = parseMonto(montosPorServicio[s]);
     });
-    if (Object.values(montos).every((n) => n <= 0)) return toast("Indica montos válidos");
-
-    const registro = {
-      id: Date.now(),
+    if (Object.values(montos).every((n) => n <= 0)) {
+      toast("Indica montos válidos");
+      return null;
+    }
+    return {
+      id: nextRegistroId(),
       colabId: colab.id,
       colaborador: colab.colaborador,
       cedula: colab.cedula,
@@ -557,10 +577,42 @@
       fechas: fechasSeleccionadas.map((f) => new Date(f + "T12:00:00").getTime()),
       montoTotal: calcTotal(),
     };
+  }
+
+  function resetRegistroActividad() {
+    $("#registroActividad").value = "";
+    selectedServicios = [];
+    montosPorServicio = {};
+    fechasSeleccionadas = [];
+    const fecha = $("#fechaPicker");
+    if (fecha) fecha.value = "";
+    const serv = $("#registroServicio");
+    if (serv) serv.selectedIndex = 0;
+    renderServicios();
+    renderFechas();
+    updateRegistroTotal();
+    $("#registroActividad")?.focus();
+  }
+
+  function onGuardarRegistro(e) {
+    e.preventDefault();
+    const registro = readRegistroForm();
+    if (!registro) return;
     state.registros.push(registro);
+    preparedPdfShare = null;
     save();
     toast("Actividad guardada");
     showScreen("menu");
+  }
+
+  function onAgregarOtraActividad() {
+    const registro = readRegistroForm();
+    if (!registro) return;
+    state.registros.push(registro);
+    preparedPdfShare = null;
+    save();
+    resetRegistroActividad();
+    toast("Actividad guardada. Agrega la siguiente.");
   }
 
   function refreshHistorial() {
@@ -814,27 +866,36 @@
     $("#editRegistroDialog").showModal();
   }
 
-  function saveEditRegistro(e) {
-    e.preventDefault();
+  function readEditForm() {
     const sel = $("#editColab");
     const idx = sel.selectedIndex - 1;
     const colab = sel._map?.[idx];
-    if (!colab) return toast("Selecciona un colaborador");
+    if (!colab) {
+      toast("Selecciona un colaborador");
+      return null;
+    }
     const actividad = $("#editActividad").value.trim();
-    if (!actividad) return toast("La actividad es requerida");
-    if (!editSelectedServicios.length) return toast("Agrega al menos un servicio");
-    if (!editFechasSeleccionadas.length) return toast("Agrega al menos una fecha");
-
+    if (!actividad) {
+      toast("La actividad es requerida");
+      return null;
+    }
+    if (!editSelectedServicios.length) {
+      toast("Agrega al menos un servicio");
+      return null;
+    }
+    if (!editFechasSeleccionadas.length) {
+      toast("Agrega al menos una fecha");
+      return null;
+    }
     const montos = {};
     editSelectedServicios.forEach((s) => {
       montos[s] = parseMonto(editMontosPorServicio[s]);
     });
     if (Object.values(montos).every((n) => n <= 0)) {
-      return toast("Indica montos válidos en los servicios");
+      toast("Indica montos válidos en los servicios");
+      return null;
     }
-    const montoTotal = calcEditTotal();
-    const idVal = $("#editRegistroId").value;
-    const base = {
+    return {
       colabId: colab.id,
       colaborador: colab.colaborador,
       cedula: colab.cedula,
@@ -847,21 +908,58 @@
       montosPorServicio: montos,
       montoPorActividad: Object.values(montos).reduce((a, b) => a + b, 0),
       fechas: editFechasSeleccionadas.map((f) => new Date(f + "T12:00:00").getTime()),
-      montoTotal,
+      montoTotal: calcEditTotal(),
     };
+  }
 
+  function persistEditForm() {
+    const base = readEditForm();
+    if (!base) return false;
+    const idVal = $("#editRegistroId").value;
     if (idVal) {
       state.registros = state.registros.map((r) =>
         String(r.id) === String(idVal) ? { ...r, ...base } : r
       );
-      toast("Registro actualizado");
     } else {
-      state.registros.push({ id: Date.now(), ...base });
-      toast("Registro agregado");
+      state.registros.push({ id: nextRegistroId(), ...base });
     }
+    preparedPdfShare = null;
     save();
-    $("#editRegistroDialog").close();
     refreshResumen();
+    return true;
+  }
+
+  function resetEditParaOtraActividad() {
+    const colabIndex = $("#editColab").selectedIndex;
+    $("#editRegistroId").value = "";
+    $("#editRegistroTitle").textContent = "Agregar otra actividad";
+    $("#deleteEditRegistro").hidden = true;
+    $("#editColab").selectedIndex = colabIndex;
+    $("#editActividad").value = "";
+    editSelectedServicios = [];
+    editMontosPorServicio = {};
+    editFechasSeleccionadas = [];
+    const fecha = $("#editFechaPicker");
+    if (fecha) fecha.value = "";
+    const serv = $("#editServicioSelect");
+    if (serv) serv.selectedIndex = 0;
+    renderEditServicios();
+    renderEditFechas();
+    $("#editActividad")?.focus();
+  }
+
+  function saveEditRegistro(e) {
+    e.preventDefault();
+    const updating = Boolean($("#editRegistroId").value);
+    if (!persistEditForm()) return;
+    toast(updating ? "Registro actualizado" : "Registro agregado");
+    $("#editRegistroDialog").close();
+  }
+
+  function onAgregarOtraActividadEdit() {
+    if (!persistEditForm()) return;
+    resetEditParaOtraActividad();
+    toast("Actividad guardada. Agrega la siguiente.");
   }
 
   function deleteRegistro(id) {
@@ -1760,6 +1858,7 @@
       updateRegistroTotal();
     });
     $("#formRegistro").addEventListener("submit", onGuardarRegistro);
+    $("#addOtraActividad").addEventListener("click", onAgregarOtraActividad);
 
     $("#limpiarHistorial").addEventListener("click", () => {
       if (!confirm("¿Borrar todos los registros de actividad?")) return;
@@ -1786,6 +1885,7 @@
       openEditRegistro(null, true);
     });
     $("#formEditRegistro").addEventListener("submit", saveEditRegistro);
+    $("#addOtraActividadEdit").addEventListener("click", onAgregarOtraActividadEdit);
     $("#cancelEditRegistro").addEventListener("click", () =>
       $("#editRegistroDialog").close()
     );
