@@ -916,7 +916,7 @@
               .join("");
             const fechasTxt = formatFechas(reg.fechas);
             return `
-              <div class="sec-title">ACTIVIDAD:</div>
+              <div class="sec-title act-title">ACTIVIDAD:</div>
               <div class="bullet">* ${escapeHtml(reg.actividad || "")}</div>
               <div class="sec-title">SERVICIOS:</div>
               ${servicios || `<div class="bullet">-</div>`}

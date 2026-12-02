@@ -445,6 +445,9 @@ dialog .btn { margin-top: 10px; }
   margin: 8px 0 2px;
   text-transform: uppercase;
 }
+.print-doc .sec-title.act-title {
+  color: #1565C0;
+}
 .print-doc .bullet { margin: 1px 0 1px 8px; }
 .print-doc .subtotal {
   font-weight: 700;
