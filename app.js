@@ -23,6 +23,8 @@
     registros: [],
     serviciosExtra: [],
     serviciosOcultos: [],
+    actividadesLista: [],
+    actividadesOcultas: [],
     tiposExtra: [],
     bancosExtra: [],
     empresas: ["Audiovisualia"],
@@ -76,6 +78,26 @@
         );
         if (match) return { ...r, colabId: match.id };
         return r;
+      });
+      loaded.actividadesLista = Array.isArray(parsed.actividadesLista)
+        ? parsed.actividadesLista.map((a) => String(a).trim()).filter(Boolean)
+        : [];
+      loaded.actividadesOcultas = Array.isArray(parsed.actividadesOcultas)
+        ? parsed.actividadesOcultas.map((a) => String(a).trim()).filter(Boolean)
+        : [];
+      const ocultasAct = new Set(
+        loaded.actividadesOcultas.map((a) => a.toLowerCase())
+      );
+      (loaded.registros || []).forEach((r) => {
+        const n = String(r.actividad || "").trim();
+        if (!n || ocultasAct.has(n.toLowerCase())) return;
+        if (
+          !loaded.actividadesLista.some(
+            (a) => a.toLowerCase() === n.toLowerCase()
+          )
+        ) {
+          loaded.actividadesLista.push(n);
+        }
       });
       return loaded;
     } catch {
@@ -140,6 +162,107 @@
     return [...new Set([...SERVICIOS_BASE, ...state.serviciosExtra])]
       .filter((s) => !ocultos.has(s))
       .sort();
+  }
+
+  function actividadesAll() {
+    const ocultas = new Set(
+      (state.actividadesOcultas || []).map((a) => String(a).trim().toLowerCase())
+    );
+    return [...new Set((state.actividadesLista || []).map((a) => String(a).trim()))]
+      .filter((a) => a && !ocultas.has(a.toLowerCase()))
+      .sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" }));
+  }
+
+  function recordarActividad(nombre) {
+    const n = String(nombre || "").trim();
+    if (!n) return "";
+    state.actividadesOcultas = (state.actividadesOcultas || []).filter(
+      (a) => String(a).trim().toLowerCase() !== n.toLowerCase()
+    );
+    const existe = (state.actividadesLista || []).find(
+      (a) => String(a).trim().toLowerCase() === n.toLowerCase()
+    );
+    if (existe) return existe;
+    state.actividadesLista = [...(state.actividadesLista || []), n];
+    return n;
+  }
+
+  function fillActividadSelect(select, current) {
+    if (!select) return;
+    const items = actividadesAll();
+    fillSelect(
+      select,
+      items,
+      items.length ? "Elegir actividad" : "Agrega una actividad"
+    );
+    const wanted = String(current || "").trim();
+    const match = items.find(
+      (a) => a === wanted || a.toLowerCase() === wanted.toLowerCase()
+    );
+    select.value = match || "";
+  }
+
+  function agregarActividadALista(select) {
+    const t = prompt("Nueva actividad:");
+    if (!t?.trim()) return;
+    const nombre = recordarActividad(t);
+    save();
+    const reg = $("#registroActividad");
+    const edit = $("#editActividad");
+    fillActividadSelect(reg, select === reg ? nombre : reg?.value);
+    fillActividadSelect(edit, select === edit ? nombre : edit?.value);
+    toast("Actividad guardada en la lista");
+  }
+
+  function editarActividadDeLista(select) {
+    const actual = String(select?.value || "").trim();
+    if (!actual) return toast("Elige una actividad de la lista");
+    const t = prompt("Editar actividad:", actual);
+    if (t == null) return;
+    const nuevo = t.trim();
+    if (!nuevo || nuevo === actual) return;
+    const repetida = actividadesAll().find(
+      (a) => a.toLowerCase() === nuevo.toLowerCase() && a !== actual
+    );
+    if (repetida) return toast("Esa actividad ya está en la lista");
+    state.actividadesLista = (state.actividadesLista || []).map((a) =>
+      a === actual ? nuevo : a
+    );
+    state.registros = state.registros.map((r) =>
+      r.actividad === actual ? { ...r, actividad: nuevo } : r
+    );
+    preparedPdfShare = null;
+    save();
+    const reg = $("#registroActividad");
+    const edit = $("#editActividad");
+    fillActividadSelect(reg, reg?.value === actual ? nuevo : reg?.value);
+    fillActividadSelect(edit, edit?.value === actual ? nuevo : edit?.value);
+    refreshResumen();
+    toast("Actividad actualizada");
+  }
+
+  function borrarActividadDeLista(select) {
+    const actual = String(select?.value || "").trim();
+    if (!actual) return toast("Elige una actividad de la lista");
+    if (
+      !confirm(
+        `¿Quitar “${actual}” de la lista? Los registros ya guardados no se borran.`
+      )
+    ) {
+      return;
+    }
+    state.actividadesLista = (state.actividadesLista || []).filter(
+      (a) => String(a).trim().toLowerCase() !== actual.toLowerCase()
+    );
+    state.actividadesOcultas = [
+      ...new Set([...(state.actividadesOcultas || []), actual]),
+    ];
+    save();
+    const reg = $("#registroActividad");
+    const edit = $("#editActividad");
+    fillActividadSelect(reg, reg?.value === actual ? "" : reg?.value);
+    fillActividadSelect(edit, edit?.value === actual ? "" : edit?.value);
+    toast("Actividad quitada de la lista");
   }
 
   function newColabId() {
@@ -435,7 +558,7 @@
     sel._map = list;
     fillSelect($("#registroServicio"), serviciosAll(), "Elegir servicio");
     $("#colabInfo").hidden = true;
-    $("#registroActividad").value = "";
+    fillActividadSelect($("#registroActividad"), "");
     renderServicios();
     renderFechas();
     updateRegistroTotal();
@@ -540,9 +663,9 @@
       toast("Selecciona un colaborador");
       return null;
     }
-    const actividad = $("#registroActividad").value.trim();
+    const actividad = recordarActividad($("#registroActividad").value);
     if (!actividad) {
-      toast("Describe la actividad");
+      toast("Elige o agrega una actividad");
       return null;
     }
     if (!selectedServicios.length) {
@@ -580,7 +703,7 @@
   }
 
   function resetRegistroActividad() {
-    $("#registroActividad").value = "";
+    fillActividadSelect($("#registroActividad"), "");
     selectedServicios = [];
     montosPorServicio = {};
     fechasSeleccionadas = [];
@@ -843,7 +966,7 @@
               String(reg.colaborador || "").toLowerCase())
       );
       $("#editColab").selectedIndex = idx >= 0 ? idx + 1 : 0;
-      $("#editActividad").value = reg.actividad || "";
+      fillActividadSelect($("#editActividad"), recordarActividad(reg.actividad || ""));
       editSelectedServicios = [...(reg.servicios || [])];
       editMontosPorServicio = { ...(reg.montosPorServicio || {}) };
       editSelectedServicios.forEach((s) => {
@@ -856,7 +979,7 @@
         .filter(Boolean);
     } else {
       $("#editColab").selectedIndex = 0;
-      $("#editActividad").value = "";
+      fillActividadSelect($("#editActividad"), "");
       editSelectedServicios = [];
       editMontosPorServicio = {};
       editFechasSeleccionadas = [];
@@ -874,9 +997,9 @@
       toast("Selecciona un colaborador");
       return null;
     }
-    const actividad = $("#editActividad").value.trim();
+    const actividad = recordarActividad($("#editActividad").value);
     if (!actividad) {
-      toast("La actividad es requerida");
+      toast("Elige o agrega una actividad");
       return null;
     }
     if (!editSelectedServicios.length) {
@@ -935,7 +1058,7 @@
     $("#editRegistroTitle").textContent = "Agregar otra actividad";
     $("#deleteEditRegistro").hidden = true;
     $("#editColab").selectedIndex = colabIndex;
-    $("#editActividad").value = "";
+    fillActividadSelect($("#editActividad"), "");
     editSelectedServicios = [];
     editMontosPorServicio = {};
     editFechasSeleccionadas = [];
@@ -1601,7 +1724,7 @@
       next.serviciosExtra = asArray(data.serviciosPersonalizados);
       next.tiposExtra = asArray(data.tiposCuentaPersonalizados);
       next.bancosExtra = asArray(data.bancosPersonalizados);
-      return next;
+      return completarActividades(next);
     }
 
     // Formato web nativo
@@ -1620,6 +1743,8 @@
       return match ? { ...norm, colabId: match.id } : norm;
     });
     next.serviciosExtra = asArray(data.serviciosExtra);
+    next.actividadesLista = asArray(data.actividadesLista);
+    next.actividadesOcultas = asArray(data.actividadesOcultas);
     next.tiposExtra = asArray(data.tiposExtra);
     next.bancosExtra = asArray(data.bancosExtra);
     next.empresas = [
@@ -1630,7 +1755,27 @@
       ]),
     ];
     next.empresaActual = data.empresaActual || state.empresaActual || next.empresas[0] || "";
-    return next;
+    return completarActividades(next);
+  }
+
+  function completarActividades(target) {
+    target.actividadesLista = (target.actividadesLista || [])
+      .map((a) => String(a).trim())
+      .filter(Boolean);
+    target.actividadesOcultas = (target.actividadesOcultas || [])
+      .map((a) => String(a).trim())
+      .filter(Boolean);
+    const ocultas = new Set(
+      target.actividadesOcultas.map((a) => a.toLowerCase())
+    );
+    (target.registros || []).forEach((r) => {
+      const n = String(r.actividad || "").trim();
+      if (!n || ocultas.has(n.toLowerCase())) return;
+      if (!target.actividadesLista.some((a) => a.toLowerCase() === n.toLowerCase())) {
+        target.actividadesLista.push(n);
+      }
+    });
+    return target;
   }
 
   function applyImportedText(rawText, sourceLabel) {
@@ -1686,6 +1831,8 @@
       colaboradores: state.colaboradores,
       registros: state.registros,
       serviciosExtra: state.serviciosExtra,
+      actividadesLista: state.actividadesLista,
+      actividadesOcultas: state.actividadesOcultas,
       tiposExtra: state.tiposExtra,
       bancosExtra: state.bancosExtra,
     };
@@ -1859,6 +2006,15 @@
     });
     $("#formRegistro").addEventListener("submit", onGuardarRegistro);
     $("#addOtraActividad").addEventListener("click", onAgregarOtraActividad);
+    $("#addActividadBtn").addEventListener("click", () =>
+      agregarActividadALista($("#registroActividad"))
+    );
+    $("#editActividadListaBtn").addEventListener("click", () =>
+      editarActividadDeLista($("#registroActividad"))
+    );
+    $("#delActividadListaBtn").addEventListener("click", () =>
+      borrarActividadDeLista($("#registroActividad"))
+    );
 
     $("#limpiarHistorial").addEventListener("click", () => {
       if (!confirm("¿Borrar todos los registros de actividad?")) return;
@@ -1886,6 +2042,15 @@
     });
     $("#formEditRegistro").addEventListener("submit", saveEditRegistro);
     $("#addOtraActividadEdit").addEventListener("click", onAgregarOtraActividadEdit);
+    $("#editAddActividadBtn").addEventListener("click", () =>
+      agregarActividadALista($("#editActividad"))
+    );
+    $("#editRenameActividadBtn").addEventListener("click", () =>
+      editarActividadDeLista($("#editActividad"))
+    );
+    $("#editDelActividadBtn").addEventListener("click", () =>
+      borrarActividadDeLista($("#editActividad"))
+    );
     $("#cancelEditRegistro").addEventListener("click", () =>
       $("#editRegistroDialog").close()
     );

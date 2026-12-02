@@ -133,7 +133,14 @@
           <select id="registroColab" required></select>
         </label>
         <div id="colabInfo" class="info-box" hidden></div>
-        <label>Actividad<input id="registroActividad" required placeholder="Descripción" /></label>
+        <label>Actividad
+          <select id="registroActividad" required></select>
+        </label>
+        <div class="row" style="margin-top:8px">
+          <button type="button" class="btn ghost mini" id="addActividadBtn">+ Actividad</button>
+          <button type="button" class="btn ghost mini" id="editActividadListaBtn">Editar</button>
+          <button type="button" class="btn danger mini" id="delActividadListaBtn" title="Quitar de la lista">🗑 Quitar de lista</button>
+        </div>
         <label>Servicios
           <select id="registroServicio"></select>
         </label>
@@ -243,8 +250,13 @@
         <select id="editColab" required></select>
       </label>
       <label>Actividad
-        <input id="editActividad" required />
+        <select id="editActividad" required></select>
       </label>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn ghost mini" id="editAddActividadBtn">+ Actividad</button>
+        <button type="button" class="btn ghost mini" id="editRenameActividadBtn">Editar</button>
+        <button type="button" class="btn danger mini" id="editDelActividadBtn" title="Quitar de la lista">🗑 Quitar de lista</button>
+      </div>
 
       <label>Agregar servicio
         <select id="editServicioSelect"></select>
@@ -284,6 +296,6 @@
 
   <script src="vendor/html2canvas.min.js"></script>
   <script src="vendor/jspdf.umd.min.js"></script>
-  <script src="app.js?v=otraact1"></script>
+  <script src="app.js?v=actlista1"></script>
 </body>
 </html>
