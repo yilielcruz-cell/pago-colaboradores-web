@@ -582,11 +582,18 @@
   }
 
   function addServicioSeleccionado() {
-    const v = $("#registroServicio").value;
-    if (!v) return toast("Elige un servicio");
-    if (selectedServicios.includes(v)) return toast("Ya está agregado");
+    const sel = $("#registroServicio");
+    const v = sel.value;
+    if (!v) return;
+    if (selectedServicios.includes(v)) {
+      sel.selectedIndex = 0;
+      toast("Ese servicio ya está. Elige la otra fecha.");
+      abrirSelectorFecha($("#fechaPicker"));
+      return;
+    }
     selectedServicios.push(v);
     montosPorServicio[v] = montosPorServicio[v] || "";
+    sel.selectedIndex = 0;
     renderServicios();
     updateRegistroTotal();
   }
@@ -634,6 +641,31 @@
     toast("Servicio eliminado de la lista");
   }
 
+  function abrirSelectorFecha(input) {
+    if (!input) return;
+    input.focus();
+    try {
+      if (typeof input.showPicker === "function") input.showPicker();
+    } catch (_) {}
+  }
+
+  function agregarFechaEn(input, list, render) {
+    const f = input?.value || "";
+    if (!f) {
+      abrirSelectorFecha(input);
+      return;
+    }
+    if (list.includes(f)) {
+      toast("Esa fecha ya está. Elige otra.");
+      input.value = "";
+      abrirSelectorFecha(input);
+      return;
+    }
+    list.push(f);
+    input.value = "";
+    render();
+  }
+
   function renderFechas() {
     $("#fechasChips").innerHTML = fechasSeleccionadas
       .sort()
@@ -652,7 +684,9 @@
   }
 
   function updateRegistroTotal() {
-    $("#registroTotal").textContent = `Total: ${formatMonto(calcTotal())}`;
+    const dias = fechasSeleccionadas.length;
+    const extra = dias > 1 ? ` · ${dias} fechas` : "";
+    $("#registroTotal").textContent = `Total: ${formatMonto(calcTotal())}${extra}`;
   }
 
   function readRegistroForm() {
@@ -891,7 +925,10 @@
 
   function updateEditTotal() {
     const el = $("#editRegistroTotal");
-    if (el) el.textContent = `Total: ${formatMonto(calcEditTotal())}`;
+    if (!el) return;
+    const dias = editFechasSeleccionadas.length;
+    const extra = dias > 1 ? ` · ${dias} fechas` : "";
+    el.textContent = `Total: ${formatMonto(calcEditTotal())}${extra}`;
   }
 
   function renderEditServicios() {
@@ -932,11 +969,18 @@
   }
 
   function addEditServicioSeleccionado() {
-    const v = $("#editServicioSelect").value;
-    if (!v) return toast("Elige un servicio");
-    if (editSelectedServicios.includes(v)) return toast("Ya está agregado");
+    const sel = $("#editServicioSelect");
+    const v = sel.value;
+    if (!v) return;
+    if (editSelectedServicios.includes(v)) {
+      sel.selectedIndex = 0;
+      toast("Ese servicio ya está. Elige la otra fecha.");
+      abrirSelectorFecha($("#editFechaPicker"));
+      return;
+    }
     editSelectedServicios.push(v);
     editMontosPorServicio[v] = editMontosPorServicio[v] || "";
+    sel.selectedIndex = 0;
     renderEditServicios();
   }
 
@@ -1990,12 +2034,18 @@
       updateRegistroTotal();
     });
     $("#addFechaBtn").addEventListener("click", () => {
-      const f = $("#fechaPicker").value;
-      if (!f) return toast("Elige una fecha");
-      if (fechasSeleccionadas.includes(f)) return toast("Fecha ya agregada");
-      fechasSeleccionadas.push(f);
-      renderFechas();
-      updateRegistroTotal();
+      agregarFechaEn($("#fechaPicker"), fechasSeleccionadas, () => {
+        renderFechas();
+        updateRegistroTotal();
+      });
+    });
+    $("#fechaPicker").addEventListener("click", () => abrirSelectorFecha($("#fechaPicker")));
+    $("#fechaPicker").addEventListener("change", () => {
+      if (!$("#fechaPicker").value) return;
+      agregarFechaEn($("#fechaPicker"), fechasSeleccionadas, () => {
+        renderFechas();
+        updateRegistroTotal();
+      });
     });
     $("#fechasChips").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-rm-fecha]");
@@ -2085,11 +2135,16 @@
       updateEditTotal();
     });
     $("#editAddFechaBtn").addEventListener("click", () => {
-      const f = $("#editFechaPicker").value;
-      if (!f) return toast("Elige una fecha");
-      if (editFechasSeleccionadas.includes(f)) return toast("Fecha ya agregada");
-      editFechasSeleccionadas.push(f);
-      renderEditFechas();
+      agregarFechaEn($("#editFechaPicker"), editFechasSeleccionadas, () => {
+        renderEditFechas();
+      });
+    });
+    $("#editFechaPicker").addEventListener("click", () => abrirSelectorFecha($("#editFechaPicker")));
+    $("#editFechaPicker").addEventListener("change", () => {
+      if (!$("#editFechaPicker").value) return;
+      agregarFechaEn($("#editFechaPicker"), editFechasSeleccionadas, () => {
+        renderEditFechas();
+      });
     });
     $("#editFechasList").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-edit-rm-fecha]");
