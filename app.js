@@ -1096,45 +1096,57 @@
     ].join("::");
   }
 
-  function createPdfPageShell(widthPx, heightPx) {
+  function createPdfPageShell(widthPx) {
     const page = document.createElement("div");
     page.className = "print-doc pdf-page";
+    // Altura automática y visible para el layout: si se fija la altura y
+    // overflow:hidden, Safari infla scrollHeight y manda 1 colaborador por hoja.
     page.style.cssText = [
-      "position:fixed",
-      "left:-12000px",
+      "position:absolute",
+      "left:0",
       "top:0",
       `width:${widthPx}px`,
-      `min-height:${heightPx}px`,
-      `height:${heightPx}px`,
+      "height:auto",
       "background:#fff",
       "color:#111",
       "padding:24px",
       "box-sizing:border-box",
-      "overflow:hidden",
+      "overflow:visible",
+      "visibility:hidden",
+      "pointer-events:none",
       "z-index:-1",
     ].join(";");
     return page;
   }
 
-  function pageContentBottom(page) {
-    const kids = [...page.children];
-    if (!kids.length) return 0;
-    const pageTop = page.getBoundingClientRect().top;
-    let max = 0;
-    kids.forEach((el) => {
-      const r = el.getBoundingClientRect();
-      max = Math.max(max, r.bottom - pageTop);
+  function pageUsedHeight(page) {
+    const cs = getComputedStyle(page);
+    const padTop = parseFloat(cs.paddingTop) || 0;
+    const padBottom = parseFloat(cs.paddingBottom) || 0;
+    let used = padTop;
+    [...page.children].forEach((kid) => {
+      const kcs = getComputedStyle(kid);
+      const mt = parseFloat(kcs.marginTop) || 0;
+      const mb = parseFloat(kcs.marginBottom) || 0;
+      const h = kid.offsetHeight || kid.getBoundingClientRect().height || 0;
+      used += mt + h + mb;
     });
-    // restar padding-top del page (ya incluido en getBoundingClientRect de hijos
-    // porque están son relativos al border box... bottom-top incluye padding area)
-    return max;
+    return used + padBottom;
   }
 
   function pageOverflows(page, pageH) {
-    // Con height fijo + overflow hidden, scrollHeight > clientHeight si no cabe
-    void page.offsetHeight;
-    if (page.scrollHeight > page.clientHeight + 2) return true;
-    return pageContentBottom(page) > pageH + 1;
+    if (!page.children.length) return false;
+    // Unos px de margen para que el recorte del PDF no coma la última línea
+    return pageUsedHeight(page) > pageH - 6;
+  }
+
+  function preparePageForCapture(page, pageH) {
+    page.style.height = `${pageH}px`;
+    page.style.overflow = "hidden";
+    page.style.visibility = "visible";
+    page.style.position = "fixed";
+    page.style.left = "-12000px";
+    page.style.top = "0";
   }
 
   async function captureNodeToPdfPage(pdf, node, isFirst) {
@@ -1165,10 +1177,13 @@
 
   async function addTallBlockAsPages(pdf, blockNode, pageW, pageH, startFirst) {
     // Colaborador más alto que una hoja: páginas solo para él
-    const wrap = createPdfPageShell(pageW, pageH);
+    const wrap = createPdfPageShell(pageW);
     wrap.style.height = "auto";
     wrap.style.minHeight = `${pageH}px`;
     wrap.style.overflow = "visible";
+    wrap.style.visibility = "visible";
+    wrap.style.position = "fixed";
+    wrap.style.left = "-12000px";
     wrap.appendChild(blockNode.cloneNode(true));
     document.body.appendChild(wrap);
     try {
@@ -1254,16 +1269,17 @@
       pieces.push(...blocks);
       if (footer) pieces.push(footer);
 
-      let page = createPdfPageShell(PAGE_W, PAGE_H);
+      let page = createPdfPageShell(PAGE_W);
       document.body.appendChild(page);
       let isFirstPdfPage = true;
 
       const flushPage = async () => {
         if (!page.childNodes.length) return;
+        preparePageForCapture(page, PAGE_H);
         await captureNodeToPdfPage(pdf, page, isFirstPdfPage);
         isFirstPdfPage = false;
         page.remove();
-        page = createPdfPageShell(PAGE_W, PAGE_H);
+        page = createPdfPageShell(PAGE_W);
         document.body.appendChild(page);
       };
 
@@ -1297,7 +1313,7 @@
             PAGE_H,
             isFirstPdfPage
           );
-          page = createPdfPageShell(PAGE_W, PAGE_H);
+          page = createPdfPageShell(PAGE_W);
           document.body.appendChild(page);
         }
       }
@@ -1307,9 +1323,10 @@
 
       const blob = pdf.output("blob");
       const safeName = empresa.replace(/[\\/:*?"<>|]+/g, "_").slice(0, 40);
-      return new File([blob], `Resumen_${safeName}.pdf`, {
+      const file = new File([blob], `Resumen_${safeName}.pdf`, {
         type: "application/pdf",
       });
+      return file;
     } finally {
       measure.remove();
       document.querySelectorAll(".pdf-page").forEach((n) => n.remove());
